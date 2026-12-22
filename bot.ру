@@ -1,0 +1,78 @@
+import os
+import sqlite3
+from datetime import date
+import telebot
+TOKEN = os.environ.get("BOT_TOKEN")
+bot = telebot.TeleBot(TOKEN)
+conn = sqlite3.connect("korkhona.db", check_same_thread=False)
+c = conn.cursor()
+c.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, role TEXT)")
+c.execute("CREATE TABLE IF NOT EXISTS ish (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, sana TEXT, miqdor TEXT, marka TEXT, izoh TEXT)")
+conn.commit()
+PAROLS = {"korgar123": "korgar", "ustoz123": "ustoz", "rahbar123": "rahbar"}
+@bot.message_handler(commands=['start'])
+def start(m):
+    bot.reply_to(m, "Салом! Боти Nazorati-Korkhona 👋\nБарои сабт: /parol korgar123")
+@bot.message_handler(commands=['parol'])
+def parol(m):
+    try:
+        p = m.text.split()[1]
+        if p in PAROLS:
+            role = PAROLS[p]
+            c.execute("INSERT OR REPLACE INTO users VALUES (?,?)", (m.from_user.id, role))
+            conn.commit()
+            bot.reply_to(m, f"Шумо ҳамчун {role.upper()} сабт шудед ✅")
+        else:
+            bot.reply_to(m, "Парол нодуруст ❌")
+    except:
+        bot.reply_to(m, "Нависед: /parol korgar123")
+@bot.message_handler(commands=['new'])
+def new(m):
+    c.execute("SELECT role FROM users WHERE id=?", (m.from_user.id,))
+    r = c.fetchone()
+    if not r:
+        bot.reply_to(m, "Аввал /parol нависед"); return
+    try:
+        parts = m.text.split(maxsplit=3)
+        miqdor, marka = parts[1], parts[2]
+        izoh = parts[3] if len(parts)>3 else ""
+        sana = str(date.today())
+        c.execute("INSERT INTO ish (user_id,sana,miqdor,marka,izoh) VALUES (?,?,?,?,?)", (m.from_user.id, sana, miqdor, marka, izoh))
+        conn.commit()
+        bot.reply_to(m, f"Қабул шуд ✅: {miqdor} куб {marka}")
+    except:
+        bot.reply_to(m, "Намуна: /new 7 куб М250")
+@bot.message_handler(commands=['hisobot'])
+def hisobot(m):
+    sana = str(date.today())
+    c.execute("SELECT miqdor,marka FROM ish WHERE sana=?", (sana,))
+    rows = c.fetchall()
+    if not rows:
+        bot.reply_to(m, "Имрӯз ҳоло чизе нест"); return
+    txt = "Ҳисоботи имрӯз 📊\n"
+    jami = 0
+    for miq, marka in rows:
+        txt += f"- {miq} куб {marka}\n"
+        try: jami += float(miq)
+        except: pass
+    txt += f"\nҶамъ: {jami} куб"
+    bot.reply_to(m, txt)
+@bot.message_handler(commands=['list'])
+def lst(m):
+    c.execute("SELECT sana,miqdor,marka,izoh FROM ish ORDER BY id DESC LIMIT 10")
+    rows = c.fetchall()
+    if not rows:
+        bot.reply_to(m, "Рӯйхат холӣ"); return
+    txt = "Охирин 10:\n"
+    for s,miq,marka,izoh in rows:
+        txt += f"{s}: {miq} куб {marka} {izoh}\n"
+    bot.reply_to(m, txt)
+@bot.message_handler(commands=['rahbar'])
+def rahbar(m):
+    c.execute("SELECT role FROM users WHERE id=?", (m.from_user.id,))
+    r = c.fetchone()
+    if not r or r[0] != "rahbar":
+        bot.reply_to(m, "Фақат барои роҳбар!"); return
+    bot.reply_to(m, "Шумо роҳбар ҳастед 👑\n/hisobot - ҳисоботи имрӯз\n/list - рӯйхат")
+print("Бот кор мекунад...")
+bot.infinity_polling()
